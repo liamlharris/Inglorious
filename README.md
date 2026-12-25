@@ -22,7 +22,7 @@ and opens instantly.
   one-click presets and per-stage colours
 - **3 onboard profiles:** edit any of them and switch the active one
 - **Performance:** polling rate (125–1000 Hz), lift-off distance, motion sync, click debounce
-- **Lighting:** effect, colour, speed and brightness (Model O Wireless, O Classic Wireless, Model I, Model I 2 wired and wireless, and the wired Model D / O with Off, Glorious, Wave, Breathing and Solid; other mice have no lighting setting yet). Written to all profiles
+- **Lighting:** effect, colour, speed and brightness (Model O Wireless, O Classic Wireless, Model I, Model I 2 wired and wireless, Model D 2 Wireless, and the wired Model D / O with Off, Glorious, Wave, Breathing and Solid; other mice have no lighting setting yet). Written to all profiles
 - **Updates:** one check against the latest GitHub release at launch; tray menu → "Check for updates on launch" turns it off. It only offers the download page, nothing installs itself
 - **Device:** battery level and charging state, sleep timeout, firmware versions (Model I family: USB release number)
 - **Reads the real settings back from the mouse.** CORE only shows what it last sent.
@@ -46,6 +46,7 @@ and opens instantly.
 | Model I, wired (VID `22d4`, PID `1503`) | 🧪 Added, untested on hardware. Edits the active profile only. "Sleep after" is the LED sleep timer |
 | Model I 2, wired (VID `320f`, PID `831a`) | 🧪 Added, untested on hardware. Can't report settings: the first change replaces the mouse's DPI, polling, debounce and lift-off with the values shown |
 | Model I 2 Wireless, cable and dongle (VID `093a`, PID `821a` cable / `821d` dongle) | 🧪 Added, untested on hardware. Same limits as the Model I 2 wired. Bluetooth isn't supported |
+| Model D 2 Wireless (non-Pro), cable and dongle (VID `093a`, PID `824a` cable / `824d` dongle) | 🧪 Added, untested on hardware. Uses the Model I 2 Wireless commands, with the same limits (thanks [@gluon99](https://github.com/gluon99)) |
 | Model O 2 Pro 4K/8K, Series One/Two Pro and other "Pro Wireless" mice | ❓ Probably the same protocol, but not supported yet ([help wanted](#adding-another-mouse)) |
 
 Windows 10/11, 64-bit, or Linux (see below).

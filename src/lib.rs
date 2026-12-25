@@ -14,7 +14,8 @@
 //! * [`Protocol::Sinowealth`]: first-generation wired Model D and Model O/O-. One 520-byte
 //!   configuration feature report holds every setting. Layout from `gloriousctl`
 //!   (github.com/enkore/gloriousctl) and libratbag's `driver-sinowealth.c`.
-//! * [`Protocol::ModelI`], [`Protocol::ModelI2`] and [`Protocol::ModelI2Wireless`]: Model I and Model I 2 (`model_i.rs`).
+//! * [`Protocol::ModelI`], [`Protocol::ModelI2`] and [`Protocol::ModelI2Wireless`]: Model I, Model I 2
+//!   and Model D 2 Wireless (`model_i.rs`).
 //!
 //! `Pro` and `Wireless` exchange 65-byte HID *feature reports* (report ID 0) with the
 //! vendor collection, followed by a GET of the same report to collect the reply:
@@ -87,7 +88,7 @@ pub enum Protocol {
     ModelI,
     /// Model I 2 Wired (write-only).
     ModelI2,
-    /// Model I 2 Wireless, cable or dongle (write-only).
+    /// Model I 2 Wireless and Model D 2 Wireless, cable or dongle (write-only).
     ModelI2Wireless,
 }
 
@@ -205,7 +206,7 @@ pub static MODELS: &[Model] = &[
         pid_wired: 0x831A,
         pid_dongle: None,
         protocol: Protocol::ModelI2,
-        caps: Caps { profiles: 3, dpi_max: 26000, readback: false, sleep: false, lighting: true, effects: &Effect::ALL, ..MODEL_I_CAPS },
+        caps: MODEL_I2_CAPS,
     },
     Model {
         name: "Model I2 Wireless",
@@ -213,7 +214,16 @@ pub static MODELS: &[Model] = &[
         pid_wired: 0x821A,
         pid_dongle: Some(0x821D),
         protocol: Protocol::ModelI2Wireless,
-        caps: Caps { profiles: 3, dpi_max: 26000, readback: false, sleep: false, lighting: true, effects: &Effect::ALL, ..MODEL_I_CAPS },
+        caps: MODEL_I2_CAPS,
+    },
+    // Assumed to take the Model I 2 Wireless commands: same vendor ID and product ID pattern.
+    Model {
+        name: "Model D2 Wireless",
+        vid: 0x093A,
+        pid_wired: 0x824A,
+        pid_dongle: Some(0x824D),
+        protocol: Protocol::ModelI2Wireless,
+        caps: MODEL_I2_CAPS,
     },
 ];
 
@@ -255,6 +265,8 @@ const MODEL_I_CAPS: Caps = Caps {
     lighting: true,
     effects: &Effect::ALL,
 };
+
+const MODEL_I2_CAPS: Caps = Caps { profiles: 3, dpi_max: 26000, readback: false, sleep: false, ..MODEL_I_CAPS };
 
 const WIRELESS_CAPS: Caps = Caps {
     profiles: 3,
@@ -1887,6 +1899,17 @@ mod tests {
         assert_eq!(m.name, "Model O 2 Pro Wireless");
         assert_eq!(m.pid_dongle, Some(0x2033));
         assert_eq!(m.protocol, Protocol::Pro);
+    }
+
+    /// USB IDs from a Model D 2 Wireless owner (issue #4).
+    #[test]
+    fn model_d2_wireless_is_known() {
+        let m = MODELS.iter().find(|m| m.vid == 0x093A && m.pid_wired == 0x824A).expect("093A:824A should be supported");
+        assert_eq!(m.name, "Model D2 Wireless");
+        assert_eq!(m.pid_dongle, Some(0x824D));
+        assert_eq!(m.protocol, Protocol::ModelI2Wireless);
+        assert!(!m.caps.readback);
+        assert_eq!((m.caps.profiles, m.caps.max_stages, m.caps.dpi_max), (3, 6, 26000));
     }
 
     /// Without a udev rule a mouse is found on Linux but can't be opened.
