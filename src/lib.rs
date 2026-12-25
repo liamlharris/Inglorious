@@ -2,9 +2,10 @@
 //!
 //! Five protocol families are supported. Each [`Model`] in [`MODELS`] names the one it uses.
 //!
-//! * [`Protocol::Pro`]: Model D2 Pro Wireless (Sinowealth-based "MouseV2Pro" family).
+//! * [`Protocol::Pro`]: Model D2 Pro Wireless and Model O 2 Pro Wireless (Sinowealth-based
+//!   "MouseV2Pro" family).
 //!   Reverse-engineered from Glorious CORE (`resources/app.asar` -> `MouseV2ProDeviceHandler`)
-//!   and verified against real hardware.
+//!   and verified against a real D2 Pro.
 //! * [`Protocol::Wireless`]: first-generation Model O Wireless. Same packet framing as `Pro`,
 //!   but polling rate and lift-off distance are global commands, the DPI packet has a fixed
 //!   length, and the firmware may not answer the read commands the D2 Pro supports. When it
@@ -146,24 +147,7 @@ pub static MODELS: &[Model] = &[
         pid_wired: PID_WIRED,
         pid_dongle: Some(PID_DONGLE),
         protocol: Protocol::Pro,
-        caps: Caps {
-            profiles: 3,
-            max_stages: 6,
-            dpi_min: 100,
-            dpi_max: 26000,
-            dpi_step: 1,
-            poll_rates: &POLL_RATES,
-            global_performance: false,
-            lod: true,
-            lod_labels: ["Low", "High"],
-            motion_sync: true,
-            debounce: Some((0, 16, 2)),
-            sleep: true,
-            battery: true,
-            readback: true,
-            lighting: false,
-            effects: &[],
-        },
+        caps: PRO_CAPS,
     },
     Model {
         name: "Model O Wireless",
@@ -180,6 +164,16 @@ pub static MODELS: &[Model] = &[
         pid_dongle: Some(0xA101),
         protocol: Protocol::Wireless,
         caps: WIRELESS_CAPS,
+    },
+    // Same Glorious CORE handler and limits as the D2 Pro. This is the 1K version; the 4K/8K one
+    // has other product IDs.
+    Model {
+        name: "Model O 2 Pro Wireless",
+        vid: VID,
+        pid_wired: 0x2019,
+        pid_dongle: Some(0x2033),
+        protocol: Protocol::Pro,
+        caps: PRO_CAPS,
     },
     Model {
         name: "Model D",
@@ -222,6 +216,25 @@ pub static MODELS: &[Model] = &[
         caps: Caps { profiles: 3, dpi_max: 26000, readback: false, sleep: false, lighting: true, effects: &Effect::ALL, ..MODEL_I_CAPS },
     },
 ];
+
+const PRO_CAPS: Caps = Caps {
+    profiles: 3,
+    max_stages: 6,
+    dpi_min: 100,
+    dpi_max: 26000,
+    dpi_step: 1,
+    poll_rates: &POLL_RATES,
+    global_performance: false,
+    lod: true,
+    lod_labels: ["Low", "High"],
+    motion_sync: true,
+    debounce: Some((0, 16, 2)),
+    sleep: true,
+    battery: true,
+    readback: true,
+    lighting: false,
+    effects: &[],
+};
 
 /// The Model I only reports the profile it's running, so only that one is offered.
 const MODEL_I_CAPS: Caps = Caps {
@@ -1729,5 +1742,31 @@ mod tests {
         assert_eq!(l.lighting, r.lighting);
         assert_eq!(l.profiles[1], r.profiles[1]);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// USB IDs from a Model O 2 Pro owner (issue #3).
+    #[test]
+    fn model_o2_pro_is_known() {
+        let m = MODELS.iter().find(|m| m.vid == 0x258A && m.pid_wired == 0x2019).expect("258A:2019 should be supported");
+        assert_eq!(m.name, "Model O 2 Pro Wireless");
+        assert_eq!(m.pid_dongle, Some(0x2033));
+        assert_eq!(m.protocol, Protocol::Pro);
+    }
+
+    /// Without a udev rule a mouse is found on Linux but can't be opened.
+    #[test]
+    fn udev_rules_cover_every_model() {
+        let rules = include_str!("../packaging/70-inglorious.rules");
+        for m in MODELS {
+            for pid in std::iter::once(m.pid_wired).chain(m.pid_dongle) {
+                let vid = format!("ATTRS{{idVendor}}==\"{:04x}\"", m.vid);
+                let pid = format!("{pid:04x}");
+                let covered = rules.lines().filter(|l| l.contains(&vid)).any(|l| {
+                    let ids = l.split("ATTRS{idProduct}==\"").nth(1).and_then(|r| r.split('"').next()).unwrap_or("");
+                    ids.split('|').any(|id| id == pid)
+                });
+                assert!(covered, "add {pid} ({}) to packaging/70-inglorious.rules", m.name);
+            }
+        }
     }
 }

@@ -2429,7 +2429,7 @@ dependencies = [
 
 [[package]]
 name = "inglorious"
-version = "0.7.0-rc"
+version = "0.7.0-rc.2"
 dependencies = [
  "hidapi",
  "ksni",

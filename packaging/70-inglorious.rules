@@ -1,6 +1,6 @@
 # Give the logged-in user access to the Glorious mice Inglorious supports.
-# Model D2 Pro
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="201a|2034", TAG+="uaccess"
+# Model D2 Pro and Model O 2 Pro
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="201a|2034|2019|2033", TAG+="uaccess"
 # Model O Wireless
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="2011|2022", TAG+="uaccess"
 # Model O Classic Wireless

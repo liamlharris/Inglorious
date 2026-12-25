@@ -15,6 +15,8 @@ them too. That isn't verified.
 |---|---|---|---|
 | Wireless dongle | `0x258A` | `0x2034` | usage page `0xFFFF`, usage `0x00` (interface MI_02) |
 | USB cable | `0x258A` | `0x201A` | same |
+| Model O 2 Pro (1K) dongle | `0x258A` | `0x2033` | expected to be the same, not confirmed on hardware |
+| Model O 2 Pro (1K) USB cable | `0x258A` | `0x2019` | expected to be the same, not confirmed on hardware |
 
 ## Packet format
 

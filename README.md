@@ -38,6 +38,7 @@ and opens instantly.
 | Device | Status |
 |---|---|
 | Model D2 Pro Wireless (1K), dongle and cable | ✅ Tested |
+| Model O 2 Pro Wireless (1K) (VID `258a`, PID `2033` dongle / `2019` cable) | 🧪 Added, untested on hardware (thanks [@big46uk](https://github.com/big46uk)) |
 | Model O Wireless (VID `258a`, PID `2022` dongle / `2011` cable) | 🧪 Added, hardware testing welcome (thanks [@sartorisjohn](https://github.com/sartorisjohn)) |
 | Model O Classic Wireless (VID `3794`, PID `a101` dongle / `a100` cable) | ✅ Confirmed (USB-C tested, dongle added — thanks [@rodncrr](https://github.com/rodncrr)) |
 | Model D, wired (VID `258a`, PID `0033`) | ✅ Confirmed on hardware |
@@ -45,7 +46,7 @@ and opens instantly.
 | Model I, wired (VID `22d4`, PID `1503`) | 🧪 Added, untested on hardware. Edits the active profile only. "Sleep after" is the LED sleep timer |
 | Model I 2, wired (VID `320f`, PID `831a`) | 🧪 Added, untested on hardware. Can't report settings: the first change replaces the mouse's DPI, polling, debounce and lift-off with the values shown |
 | Model I 2 Wireless, cable and dongle (VID `093a`, PID `821a` cable / `821d` dongle) | 🧪 Added, untested on hardware. Same limits as the Model I 2 wired. Bluetooth isn't supported |
-| Model O 2 Pro, Series One/Two Pro and other "Pro Wireless" mice | ❓ Probably the same protocol, but not supported yet ([help wanted](#adding-another-mouse)) |
+| Model O 2 Pro 4K/8K, Series One/Two Pro and other "Pro Wireless" mice | ❓ Probably the same protocol, but not supported yet ([help wanted](#adding-another-mouse)) |
 
 Windows 10/11, 64-bit, or Linux (see below).
 
