@@ -81,9 +81,12 @@ These reads were found by probing.
 
 ## Quirks
 
-- The Model O 2 Pro (1K) was reported not to save its polling rate with `01 0A`. The first-generation
-  global command (`01 00`, len 1, data = rate code) is the likely one. Inglorious sends `0A`, reads the
-  rate back with `01 80`, and sends `00` if the new rate doesn't show. Not yet confirmed on hardware.
+- The Model O 2 Pro (1K) didn't save its polling rate with `01 0A` alone. Inglorious now sends `0A`, reads
+  the rate back with `01 80`, and sends the first-generation global command (`01 00`, len 1, data = rate
+  code) if the new rate doesn't show. An owner confirmed that this works, but not which of the two
+  commands the mouse acted on.
+- Its lift-off distance was reported not to work with `01 0B` either, so the same is done with `01 8B` and
+  the global `01 07` (len 1, `0/1`). Not yet confirmed on hardware.
 - Glorious CORE's "1.0 mm" and "2.0 mm" lift-off options both send `1`, so it's
   not known which physical distance each firmware value maps to.
 - DPI doesn't have to be a multiple of 50 (the firmware accepted 810), even though

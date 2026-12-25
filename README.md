@@ -38,7 +38,7 @@ and opens instantly.
 | Device | Status |
 |---|---|
 | Model D2 Pro Wireless (1K), dongle and cable | ✅ Tested |
-| Model O 2 Pro Wireless (1K) (VID `258a`, PID `2033` dongle / `2019` cable) | ✅ Works on Linux; polling rate fix in 0.7.1 awaiting confirmation (thanks [@big46uk](https://github.com/big46uk)) |
+| Model O 2 Pro Wireless (1K) (VID `258a`, PID `2033` dongle / `2019` cable) | ✅ Works on Linux; lift-off distance fix in 0.7.2 awaiting confirmation (thanks [@big46uk](https://github.com/big46uk)) |
 | Model O Wireless (VID `258a`, PID `2022` dongle / `2011` cable) | 🧪 Added, hardware testing welcome (thanks [@sartorisjohn](https://github.com/sartorisjohn)) |
 | Model O Classic Wireless (VID `3794`, PID `a101` dongle / `a100` cable) | ✅ Confirmed (USB-C tested, dongle added — thanks [@rodncrr](https://github.com/rodncrr)) |
 | Model D, wired (VID `258a`, PID `0033`) | ✅ Confirmed on hardware |
