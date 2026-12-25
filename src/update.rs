@@ -8,8 +8,8 @@
 use crate::platform;
 use std::path::PathBuf;
 
-const API: &str = "https://api.github.com/repos/jerkin-it/Inglorious/releases/latest";
-const RELEASE_PAGE: &str = "https://github.com/jerkin-it/Inglorious/releases/tag/";
+const API: &str = "https://api.github.com/repos/liamlharris/Inglorious/releases/latest";
+const RELEASE_PAGE: &str = "https://github.com/liamlharris/Inglorious/releases/tag/";
 
 fn settings_file() -> Option<PathBuf> {
     Some(inglorious::config_dir()?.join("app.txt"))

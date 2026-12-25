@@ -129,7 +129,7 @@ Sleep     7 min
 Requires [Rust](https://rustup.rs) with the MSVC toolchain (Visual Studio Build Tools).
 
 ```
-git clone https://github.com/jerkin-it/Inglorious
+git clone https://github.com/liamlharris/Inglorious
 cd Inglorious
 cargo build --release
 ```
