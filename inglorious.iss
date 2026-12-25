@@ -4,7 +4,7 @@
 [Setup]
 AppId={{8E6B3E7C-5D2B-4B9E-9B42-7A1E4F9D3C01}
 AppName=Inglorious
-AppVersion=0.7.2
+AppVersion=0.7.3
 AppPublisher=liamlharris
 AppPublisherURL=https://github.com/liamlharris/Inglorious
 AppSupportURL=https://github.com/liamlharris/Inglorious/issues
@@ -17,7 +17,7 @@ LicenseFile=LICENSE
 Compression=lzma2/ultra64
 SolidCompression=yes
 OutputDir=dist
-OutputBaseFilename=Inglorious-Setup-0.7.2-x64
+OutputBaseFilename=Inglorious-Setup-0.7.3-x64
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0

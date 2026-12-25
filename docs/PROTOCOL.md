@@ -137,6 +137,9 @@ Usage page `0xFF00`, usage 1. 64-byte feature reports, ID 3, write-only. From Gl
 `MouseV2DeviceHandler` (Bluetooth, `821B`, uses 21-byte ID 5 reports and isn't supported).
 `P` is the profile (1-3). Frames are sent 150 ms apart.
 
+The Model D 2 Wireless (`093A:824A` cable, `093A:824D` dongle) is sent the same commands. That is assumed from
+its matching USB IDs and hasn't been confirmed on hardware.
+
 | Command | Cable | Dongle |
 |---|---|---|
 | Select profile | `03 01 FA P` | `03 01 FB P` |
