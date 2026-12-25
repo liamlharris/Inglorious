@@ -138,7 +138,6 @@ fn worker<F: Fn() + Send + Sync + 'static>(rx: Receiver<Cmd>, tx: Sender<Msg>, w
                     loaded = true;
                 }
                 Some(Cmd::Apply { changes, sleep, lighting }) => {
-                    let global = m.caps().global_performance;
                     // Apply profile by profile. If one fails, still re-read the ones that were
                     // written so the UI matches the mouse, then report the error.
                     let mut written = Vec::new();
@@ -176,7 +175,7 @@ fn worker<F: Fn() + Send + Sync + 'static>(rx: Receiver<Cmd>, tx: Sender<Msg>, w
                         send(Msg::Profile { number: *p, profile: m.read_profile(*p)?, current, saved: true });
                     }
                     // Polling rate / lift-off apply to every profile on some mice.
-                    if global && !written.is_empty() {
+                    if m.shares_performance() && !written.is_empty() {
                         for p in (1..=m.caps().profiles).filter(|p| !written.contains(p)) {
                             send(Msg::Profile { number: p, profile: m.read_profile(p)?, current, saved: false });
                         }

@@ -15,8 +15,8 @@ them too. That isn't verified.
 |---|---|---|---|
 | Wireless dongle | `0x258A` | `0x2034` | usage page `0xFFFF`, usage `0x00` (interface MI_02) |
 | USB cable | `0x258A` | `0x201A` | same |
-| Model O 2 Pro (1K) dongle | `0x258A` | `0x2033` | expected to be the same, not confirmed on hardware |
-| Model O 2 Pro (1K) USB cable | `0x258A` | `0x2019` | expected to be the same, not confirmed on hardware |
+| Model O 2 Pro (1K) dongle | `0x258A` | `0x2033` | same |
+| Model O 2 Pro (1K) USB cable | `0x258A` | `0x2019` | same |
 
 ## Packet format
 
@@ -81,6 +81,9 @@ These reads were found by probing.
 
 ## Quirks
 
+- The Model O 2 Pro (1K) was reported not to save its polling rate with `01 0A`. The first-generation
+  global command (`01 00`, len 1, data = rate code) is the likely one. Inglorious sends `0A`, reads the
+  rate back with `01 80`, and sends `00` if the new rate doesn't show. Not yet confirmed on hardware.
 - Glorious CORE's "1.0 mm" and "2.0 mm" lift-off options both send `1`, so it's
   not known which physical distance each firmware value maps to.
 - DPI doesn't have to be a multiple of 50 (the firmware accepted 810), even though

@@ -487,6 +487,57 @@ fn hid_to_poll(v: u8) -> Option<u16> {
     })
 }
 
+/// Reply to the `Pro` polling rate read: `profile rate`, or just `rate` where it's global.
+fn parse_polling(r: &[u8]) -> Option<u16> {
+    match r {
+        [rate] => hid_to_poll(*rate),
+        [_, rate, ..] => hid_to_poll(*rate),
+        [] => None,
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct PollWrite {
+    /// The older command was needed, which sets the rate for every profile.
+    global: bool,
+    /// The mouse reported the new rate back.
+    confirmed: bool,
+}
+
+/// Set the polling rate on a `Pro` mouse. The D2 Pro takes a per-profile command; others in the
+/// family may only act on the older global one, so that is tried when the first is refused or
+/// doesn't show in the readback. `write(global)` sends a command, `read` returns the current
+/// rate (`None` = not reported).
+fn write_polling(
+    hz: u16,
+    mut write: impl FnMut(bool) -> Result<()>,
+    mut read: impl FnMut() -> Result<Option<u16>>,
+) -> Result<PollWrite> {
+    let mut accepted = None;
+    let mut first_err = None;
+    let mut reported = None;
+    for global in [false, true] {
+        match write(global) {
+            Ok(()) => {
+                accepted = Some(global);
+                reported = read()?;
+                if reported == Some(hz) {
+                    return Ok(PollWrite { global, confirmed: true });
+                }
+            }
+            Err(e) if e.is_unreachable() => return Err(e),
+            Err(e) => {
+                first_err.get_or_insert(e);
+            }
+        }
+    }
+    match (accepted, reported) {
+        (Some(global), None) => Ok(PollWrite { global, confirmed: false }),
+        (Some(_), Some(now)) => Err(Error::Invalid(format!("the mouse didn't accept {hz} Hz and is still at {now} Hz"))),
+        (None, _) => Err(first_err.unwrap_or(Error::Unsupported)),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Sinowealth (wired Model D / O) config report layout
 // ---------------------------------------------------------------------------
@@ -677,7 +728,7 @@ impl Remembered {
                 i + 1,
                 p.active,
                 p.lod,
-                p.polling.unwrap_or(1000),
+                p.polling.unwrap_or(0), // 0 = unknown
                 p.debounce[0],
                 stages.join(" ")
             );
@@ -715,10 +766,13 @@ pub struct Mouse {
     caps: Cell<Caps>,
     /// Print raw packets to stderr (set INGLORIOUS_DEBUG=1).
     debug: bool,
-    /// `Wireless` only: settings remembered when the mouse can't report them.
+    /// Settings remembered when the mouse can't report them. On `Pro` only the polling rate,
+    /// and only once Inglorious has written one that couldn't be read back.
     remembered: RefCell<Option<Remembered>>,
     /// `Wireless` only: whether reads work (None = not probed yet).
     readback: Cell<Option<bool>>,
+    /// `Pro` only: the polling rate had to be set with the global command.
+    polling_global: Cell<bool>,
     /// Model I family: USB release number of the opened device.
     release: Cell<u16>,
     /// USB (vendor, product) ID of the opened device.
@@ -807,6 +861,7 @@ impl Mouse {
             debug,
             remembered: RefCell::new(None),
             readback: Cell::new(None),
+            polling_global: Cell::new(false),
             release: Cell::new(0),
             usb_id: Cell::new((0, 0)),
         }
@@ -818,7 +873,13 @@ impl Mouse {
                 let mut last = Error::NotFound;
                 for c in group {
                     match api.open_path(&c.path) {
-                        Ok(dev) => return Ok(Mouse::new(Io::Packet(dev), model, link, debug)),
+                        Ok(dev) => {
+                            let m = Mouse::new(Io::Packet(dev), model, link, debug);
+                            if Remembered::file(model).is_some_and(|f| f.exists()) {
+                                *m.remembered.borrow_mut() = Some(Remembered::load(model));
+                            }
+                            return Ok(m);
+                        }
                         Err(e) => last = hid_err(e),
                     }
                 }
@@ -994,7 +1055,7 @@ impl Mouse {
         }
     }
 
-    /// Update the remembered settings of a `Wireless` mouse and save them.
+    /// Update the remembered settings, if this mouse has any, and save them.
     fn remember(&self, f: impl FnOnce(&mut Remembered)) -> Result<()> {
         let mut r = self.remembered.borrow_mut();
         if let Some(r) = r.as_mut() {
@@ -1261,6 +1322,61 @@ impl Mouse {
         }
     }
 
+    fn read_polling_pro(&self, p: u8) -> Result<Option<u16>> {
+        Ok(optional(self.mouse(1, 0x80, 1, &[p]))?.and_then(|r| parse_polling(&r)))
+    }
+
+    fn set_polling_pro(&self, p: u8, hz: u16) -> Result<()> {
+        let v = poll_to_hid(hz).ok_or(Error::Unsupported)?;
+        let done = write_polling(
+            hz,
+            |global| {
+                if global {
+                    self.mouse(1, 0x00, 1, &[v]).map(drop)
+                } else {
+                    // [profile, wired rate, wireless rate]
+                    self.mouse(1, 0x0A, 3, &[p, v, v]).map(drop)
+                }
+            },
+            || {
+                // Give the mouse a moment to apply it before trusting a different value.
+                let mut now = self.read_polling_pro(p)?;
+                for _ in 0..3 {
+                    if now.is_none() || now == Some(hz) {
+                        break;
+                    }
+                    sleep(Duration::from_millis(50));
+                    now = self.read_polling_pro(p)?;
+                }
+                Ok(now)
+            },
+        )?;
+        if done.global {
+            self.polling_global.set(true);
+        }
+        if !done.confirmed {
+            // The mouse doesn't report its rate: keep what was written, so it still shows.
+            self.remembered.borrow_mut().get_or_insert_with(|| {
+                let mut r = Remembered::new(&self.model.caps);
+                r.profiles.iter_mut().for_each(|x| x.polling = None);
+                r
+            });
+            self.remember(|r| {
+                for (i, x) in r.profiles.iter_mut().enumerate() {
+                    if done.global || i == p as usize - 1 {
+                        x.polling = Some(hz);
+                    }
+                }
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Changing one profile's performance settings can change the others too.
+    pub fn shares_performance(&self) -> bool {
+        self.caps().global_performance || self.polling_global.get()
+    }
+
     fn read_profile_pro(&self, p: u8) -> Result<Profile> {
         let max = self.caps().max_stages;
         // DPI stages: [p, count, (x_hi, x_lo, y_hi, y_lo) * count]
@@ -1296,7 +1412,10 @@ impl Mouse {
         let byte1 = |v: Option<Vec<u8>>| v.and_then(|v| v.get(1).copied());
         let lod = byte1(optional(self.mouse(1, 0x8B, 2, &[p]))?).unwrap_or(1);
         let motion_sync = byte1(optional(self.mouse(1, 0x89, 2, &[p]))?) == Some(1);
-        let polling = byte1(optional(self.mouse(1, 0x80, 1, &[p]))?).and_then(hid_to_poll);
+        let polling = self.read_polling_pro(p)?.or_else(|| {
+            let mem = self.remembered.borrow();
+            mem.as_ref().and_then(|r| r.profiles.get(p as usize - 1)).and_then(|x| x.polling)
+        });
         let mut debounce = [0u8; 6];
         if let Some(d) = optional(self.mouse(0, 0x88, 7, &[p]))? {
             for (i, b) in debounce.iter_mut().enumerate() {
@@ -1468,11 +1587,7 @@ impl Mouse {
                 raw[SO_RATE] = (raw[SO_RATE] & 0xF0) | v;
                 Ok(())
             }),
-            Protocol::Pro => {
-                let v = poll_to_hid(hz).ok_or(Error::Unsupported)?;
-                // [profile, wired rate, wireless rate]
-                self.mouse(1, 0x0A, 3, &[p, v, v]).map(drop)
-            }
+            Protocol::Pro => self.set_polling_pro(p, hz),
             Protocol::Wireless => {
                 let v = poll_to_hid(hz).ok_or(Error::Unsupported)?;
                 self.wl_write(1, 0x00, 1, &[v])?;
@@ -1768,5 +1883,74 @@ mod tests {
                 assert!(covered, "add {pid} ({}) to packaging/70-inglorious.rules", m.name);
             }
         }
+    }
+
+    /// Stand-in for the polling rate part of a `Pro` firmware.
+    struct PollFirmware {
+        rate: Cell<u16>,
+        per_profile: Result<bool>, // Ok(true) = applied, Ok(false) = acknowledged but ignored
+        global: Result<bool>,
+        readable: bool,
+    }
+
+    impl PollFirmware {
+        fn new(per_profile: Result<bool>, global: Result<bool>, readable: bool) -> Self {
+            PollFirmware { rate: Cell::new(1000), per_profile, global, readable }
+        }
+
+        fn set(&self, hz: u16) -> Result<PollWrite> {
+            write_polling(
+                hz,
+                |global| {
+                    let applied = if global { self.global.clone()? } else { self.per_profile.clone()? };
+                    if applied {
+                        self.rate.set(hz);
+                    }
+                    Ok(())
+                },
+                || Ok(self.readable.then(|| self.rate.get())),
+            )
+        }
+    }
+
+    #[test]
+    fn polling_per_profile_command_is_enough_when_it_works() {
+        // Model D2 Pro: the older command must not be sent.
+        let fw = PollFirmware::new(Ok(true), Err(Error::Invalid("sent the global command".into())), true);
+        assert_eq!(fw.set(500).unwrap(), PollWrite { global: false, confirmed: true });
+        assert_eq!(fw.rate.get(), 500);
+    }
+
+    #[test]
+    fn polling_falls_back_to_the_global_command() {
+        for first in [Err(Error::Unsupported), Err(Error::Rejected(ST_FAIL)), Err(Error::Timeout(0)), Ok(false)] {
+            let fw = PollFirmware::new(first, Ok(true), true);
+            assert_eq!(fw.set(500).unwrap(), PollWrite { global: true, confirmed: true });
+            assert_eq!(fw.rate.get(), 500);
+        }
+    }
+
+    #[test]
+    fn polling_without_readback_is_unconfirmed() {
+        let fw = PollFirmware::new(Ok(true), Err(Error::Unsupported), false);
+        assert_eq!(fw.set(500).unwrap(), PollWrite { global: false, confirmed: false });
+        let fw = PollFirmware::new(Err(Error::Unsupported), Ok(true), false);
+        assert_eq!(fw.set(500).unwrap(), PollWrite { global: true, confirmed: false });
+    }
+
+    #[test]
+    fn polling_failure_is_reported() {
+        assert!(matches!(PollFirmware::new(Err(Error::Unsupported), Err(Error::Timeout(0)), true).set(500), Err(Error::Unsupported)));
+        assert!(matches!(PollFirmware::new(Ok(false), Ok(false), true).set(500), Err(Error::Invalid(_))));
+        // Asleep: don't try anything else.
+        assert!(matches!(PollFirmware::new(Err(Error::MouseAsleep), Ok(true), true).set(500), Err(Error::MouseAsleep)));
+    }
+
+    #[test]
+    fn polling_reply_formats() {
+        assert_eq!(parse_polling(&[2, 4]), Some(250)); // profile, rate
+        assert_eq!(parse_polling(&[2]), Some(500)); // rate only
+        assert_eq!(parse_polling(&[1, 0]), None);
+        assert_eq!(parse_polling(&[]), None);
     }
 }
