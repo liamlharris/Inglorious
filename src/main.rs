@@ -69,6 +69,8 @@ enum Cmd {
 
 enum Msg {
     Snapshot(Box<Snapshot>),
+    /// Same as `Snapshot`, after moving between cable and dongle: unsaved edits are kept.
+    Reconnected(Box<Snapshot>),
     /// `saved`: this profile was just written, so replace any edits with what the mouse reports.
     /// Otherwise unsaved edits to it are kept.
     Profile { number: u8, profile: Profile, current: u8, saved: bool },
@@ -83,6 +85,10 @@ enum Msg {
     Disconnected(String),
 }
 
+/// How often to look for a switch between cable and dongle, and to read the battery.
+const CONNECTION_CHECK: Duration = Duration::from_secs(5);
+const BATTERY_CHECK: Duration = Duration::from_secs(30);
+
 fn worker<F: Fn() + Send + Sync + 'static>(rx: Receiver<Cmd>, tx: Sender<Msg>, wake: F) {
     let send = |m: Msg| {
         let _ = tx.send(m);
@@ -92,12 +98,14 @@ fn worker<F: Fn() + Send + Sync + 'static>(rx: Receiver<Cmd>, tx: Sender<Msg>, w
     let mut next: Option<Cmd> = Some(Cmd::Refresh);
     // Whether the UI has a full snapshot. Until it does, idle ticks retry the read.
     let mut loaded = false;
+    let mut moved = false;
+    let mut battery_at = Instant::now();
 
     loop {
         let cmd = match next.take() {
             Some(c) => Some(c),
             None => {
-                let wait = if mouse.is_some() && loaded { Duration::from_secs(30) } else { Duration::from_secs(3) };
+                let wait = if mouse.is_some() && loaded { CONNECTION_CHECK } else { Duration::from_secs(3) };
                 match rx.recv_timeout(wait) {
                     Ok(c) => Some(c),
                     Err(RecvTimeoutError::Timeout) => None,
@@ -105,6 +113,24 @@ fn worker<F: Fn() + Send + Sync + 'static>(rx: Receiver<Cmd>, tx: Sender<Msg>, w
                 }
             }
         };
+
+        // Follow the mouse when it moves between cable and dongle.
+        if cmd.is_none() && mouse.as_ref().is_some_and(|m| m.connection_changed()) {
+            match Mouse::open() {
+                Ok(new) => {
+                    // The same ID means a replug, or a cable that can't be opened (yet).
+                    if mouse.as_ref().is_some_and(|old| old.usb_id() != new.usb_id()) {
+                        loaded = false;
+                        moved = true;
+                    }
+                    mouse = Some(new);
+                }
+                Err(_) => {
+                    mouse = None; // reported below
+                    loaded = false;
+                }
+            }
+        }
 
         // (Re)connect if needed. A fresh connection always starts with a full read.
         let cmd = if mouse.is_none() {
@@ -132,10 +158,16 @@ fn worker<F: Fn() + Send + Sync + 'static>(rx: Receiver<Cmd>, tx: Sender<Msg>, w
         }
         let result: Result<()> = (|| {
             match cmd {
-                None => send(Msg::Battery(m.battery()?)),
+                None if battery_at.elapsed() < BATTERY_CHECK => {}
+                None => {
+                    battery_at = Instant::now();
+                    send(Msg::Battery(m.battery()?));
+                }
                 Some(Cmd::Refresh) => {
-                    send(Msg::Snapshot(Box::new(m.snapshot()?)));
+                    let s = Box::new(m.snapshot()?);
+                    send(if std::mem::take(&mut moved) { Msg::Reconnected(s) } else { Msg::Snapshot(s) });
                     loaded = true;
+                    battery_at = Instant::now();
                 }
                 Some(Cmd::Apply { changes, sleep, lighting }) => {
                     // Apply profile by profile. If one fails, still re-read the ones that were
@@ -207,6 +239,7 @@ fn worker<F: Fn() + Send + Sync + 'static>(rx: Receiver<Cmd>, tx: Sender<Msg>, w
             if e.is_disconnect() {
                 mouse = None;
                 loaded = false;
+                moved = false;
                 send(Msg::Disconnected(e.to_string()));
             } else if first_read {
                 send(Msg::Waiting(e.to_string()));
@@ -290,6 +323,21 @@ impl AppState {
 
     fn handle(&mut self, msg: Msg) {
         match msg {
+            Msg::Reconnected(s) => {
+                let dirty = self.is_dirty();
+                match &mut self.snap {
+                    Some(old) if dirty && old.model == s.model => {
+                        old.link = s.link;
+                        old.usb_id = s.usb_id;
+                        old.fw_mouse = s.fw_mouse;
+                        old.fw_dongle = s.fw_dongle;
+                        old.battery = s.battery;
+                        self.waiting = None;
+                        self.disconnected = None;
+                    }
+                    _ => self.handle(Msg::Snapshot(s)),
+                }
+            }
             Msg::Snapshot(s) => {
                 let first = self.snap.is_none();
                 self.edits = s.profiles.clone();

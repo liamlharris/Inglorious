@@ -14,8 +14,8 @@
 //! * [`Protocol::Sinowealth`]: first-generation wired Model D and Model O/O-. One 520-byte
 //!   configuration feature report holds every setting. Layout from `gloriousctl`
 //!   (github.com/enkore/gloriousctl) and libratbag's `driver-sinowealth.c`.
-//! * [`Protocol::ModelI`], [`Protocol::ModelI2`] and [`Protocol::ModelI2Wireless`]: Model I, Model I 2
-//!   and Model D 2 Wireless (`model_i.rs`).
+//! * [`Protocol::ModelI`], [`Protocol::ModelI2`] and [`Protocol::ModelI2Wireless`]: Model I, Model I 2,
+//!   Model D 2 Wireless and Model O 2 Mini Wireless (`model_i.rs`).
 //!
 //! `Pro` and `Wireless` exchange 65-byte HID *feature reports* (report ID 0) with the
 //! vendor collection, followed by a GET of the same report to collect the reply:
@@ -88,7 +88,7 @@ pub enum Protocol {
     ModelI,
     /// Model I 2 Wired (write-only).
     ModelI2,
-    /// Model I 2 Wireless and Model D 2 Wireless, cable or dongle (write-only).
+    /// Model I 2 Wireless, Model D 2 Wireless and Model O 2 Mini Wireless, cable or dongle (write-only).
     ModelI2Wireless,
 }
 
@@ -216,12 +216,21 @@ pub static MODELS: &[Model] = &[
         protocol: Protocol::ModelI2Wireless,
         caps: MODEL_I2_CAPS,
     },
-    // Assumed to take the Model I 2 Wireless commands: same vendor ID and product ID pattern.
+    // Takes the Model I 2 Wireless commands; confirmed by an owner (issue #4).
     Model {
         name: "Model D2 Wireless",
         vid: 0x093A,
         pid_wired: 0x824A,
         pid_dongle: Some(0x824D),
+        protocol: Protocol::ModelI2Wireless,
+        caps: MODEL_I2_CAPS,
+    },
+    // Assumed to match the Model D 2 Wireless: same vendor ID and product ID pattern (issue #6).
+    Model {
+        name: "Model O2 Mini Wireless",
+        vid: 0x093A,
+        pid_wired: 0x826A,
+        pid_dongle: Some(0x826D),
         protocol: Protocol::ModelI2Wireless,
         caps: MODEL_I2_CAPS,
     },
@@ -798,6 +807,19 @@ pub struct Mouse {
     release: Cell<u16>,
     /// USB (vendor, product) ID of the opened device.
     usb_id: Cell<(u16, u16)>,
+    /// Kept to look for USB changes, see [`Mouse::connection_changed`].
+    api: RefCell<Option<HidApi>>,
+}
+
+/// Whether a mouse opened over `link` should be opened again, given the USB IDs plugged in now:
+/// its own connection is gone, or the cable (preferred, see [`Mouse::open`]) has been added.
+fn connection_outdated(model: &Model, link: Link, present: &[(u16, u16)]) -> bool {
+    let cable = present.contains(&(model.vid, model.pid_wired));
+    let dongle = model.pid_dongle.is_some_and(|pid| present.contains(&(model.vid, pid)));
+    match link {
+        Link::Wired => !cable,
+        Link::Wireless => cable || !dongle,
+    }
 }
 
 /// One device path that matched a supported model.
@@ -865,12 +887,30 @@ impl Mouse {
             match Mouse::open_group(&api, model, link, &group, debug) {
                 Ok(m) => {
                     m.usb_id.set(group[0].usb_id);
+                    *m.api.borrow_mut() = Some(api);
                     return Ok(m);
                 }
                 Err(e) => last_err = e,
             }
         }
         Err(last_err)
+    }
+
+    /// USB (vendor, product) ID this mouse was opened with.
+    pub fn usb_id(&self) -> (u16, u16) {
+        self.usb_id.get()
+    }
+
+    /// Whether the mouse moved between cable and dongle, or was unplugged, since it was opened.
+    /// Only looks at what's plugged in; nothing is sent, so it also works for mice that never answer.
+    pub fn connection_changed(&self) -> bool {
+        let mut api = self.api.borrow_mut();
+        let Some(api) = api.as_mut() else { return false };
+        if api.reset_devices().and_then(|_| api.add_devices(self.model.vid, 0)).is_err() {
+            return false;
+        }
+        let present: Vec<_> = api.device_list().map(|d| (d.vendor_id(), d.product_id())).collect();
+        connection_outdated(self.model, self.link, &present)
     }
 
     fn new(io: Io, model: &'static Model, link: Link, debug: bool) -> Mouse {
@@ -885,6 +925,7 @@ impl Mouse {
             shared_performance: Cell::new(false),
             release: Cell::new(0),
             usb_id: Cell::new((0, 0)),
+            api: RefCell::new(None),
         }
     }
 
@@ -1910,6 +1951,34 @@ mod tests {
         assert_eq!(m.protocol, Protocol::ModelI2Wireless);
         assert!(!m.caps.readback);
         assert_eq!((m.caps.profiles, m.caps.max_stages, m.caps.dpi_max), (3, 6, 26000));
+    }
+
+    /// USB IDs from a Model O 2 Mini Wireless owner (issue #6).
+    #[test]
+    fn model_o2_mini_wireless_is_known() {
+        let m = MODELS.iter().find(|m| m.vid == 0x093A && m.pid_wired == 0x826A).expect("093A:826A should be supported");
+        assert_eq!(m.name, "Model O2 Mini Wireless");
+        assert_eq!(m.pid_dongle, Some(0x826D));
+        assert_eq!(m.protocol, Protocol::ModelI2Wireless);
+        assert!(!m.caps.readback);
+        assert_eq!((m.caps.profiles, m.caps.max_stages, m.caps.dpi_max), (3, 6, 26000));
+    }
+
+    /// Switching between cable and dongle while the app is open (issue #4).
+    #[test]
+    fn connection_follows_cable_and_dongle() {
+        let m = MODELS.iter().find(|m| m.name == "Model D2 Wireless").unwrap();
+        let (cable, dongle, other) = ((0x093A, 0x824A), (0x093A, 0x824D), (0x093A, 0x821A));
+        // the open connection was unplugged
+        assert!(connection_outdated(m, Link::Wireless, &[cable]));
+        assert!(connection_outdated(m, Link::Wired, &[dongle]));
+        assert!(connection_outdated(m, Link::Wired, &[other]));
+        assert!(connection_outdated(m, Link::Wireless, &[]));
+        // the cable was plugged in and the dongle left in place
+        assert!(connection_outdated(m, Link::Wireless, &[dongle, cable]));
+        // nothing to do
+        assert!(!connection_outdated(m, Link::Wireless, &[dongle, other]));
+        assert!(!connection_outdated(m, Link::Wired, &[dongle, cable]));
     }
 
     /// Without a udev rule a mouse is found on Linux but can't be opened.
