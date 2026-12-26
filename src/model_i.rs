@@ -443,6 +443,28 @@ mod tests {
         assert_eq!(i2w_select(Link::Wireless, 3)[..4], [3, 1, 251, 3]);
     }
 
+    /// Going down to one stage must send that count and leave nothing in the removed slots.
+    #[test]
+    fn model_i2_wireless_removed_stages_are_blank() {
+        let four = Profile {
+            stages: [400, 800, 1600, 3200].map(|dpi| Stage { dpi, color: [9, 9, 9] }).to_vec(),
+            active: 0,
+            lod: 1,
+            motion_sync: false,
+            polling: Some(1000),
+            debounce: [4, 0, 0, 0, 0, 0],
+        };
+        let one = Profile { stages: four.stages[..1].to_vec(), ..four.clone() };
+        let cable = i2w_performance(Link::Wired, 1, &one);
+        assert_eq!((cable[0][4], cable[0][5]), (0, 1));
+        assert_eq!(cable[0][16..21], [8, 0, 9, 9, 9]);
+        assert!(cable[0][21..].iter().all(|b| *b == 0));
+        let dongle = i2w_performance(Link::Wireless, 1, &one);
+        assert_eq!((dongle[0][5], dongle[0][6]), (0, 1));
+        assert_eq!(dongle[0][11..16], [8, 0, 9, 9, 9]);
+        assert!(dongle[1..].iter().all(|f| f[5..].iter().all(|b| *b == 0)));
+    }
+
     #[test]
     fn model_i_lighting_block() {
         let mut raw = vec![0u8; BULK_LEN];

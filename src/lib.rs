@@ -14,8 +14,8 @@
 //! * [`Protocol::Sinowealth`]: first-generation wired Model D and Model O/O-. One 520-byte
 //!   configuration feature report holds every setting. Layout from `gloriousctl`
 //!   (github.com/enkore/gloriousctl) and libratbag's `driver-sinowealth.c`.
-//! * [`Protocol::ModelI`], [`Protocol::ModelI2`] and [`Protocol::ModelI2Wireless`]: Model I, Model I 2
-//!   and Model D 2 Wireless (`model_i.rs`).
+//! * [`Protocol::ModelI`], [`Protocol::ModelI2`] and [`Protocol::ModelI2Wireless`]: Model I, Model I 2,
+//!   Model D 2 Wireless and Model O 2 Mini Wireless (`model_i.rs`).
 //!
 //! `Pro` and `Wireless` exchange 65-byte HID *feature reports* (report ID 0) with the
 //! vendor collection, followed by a GET of the same report to collect the reply:
@@ -88,7 +88,7 @@ pub enum Protocol {
     ModelI,
     /// Model I 2 Wired (write-only).
     ModelI2,
-    /// Model I 2 Wireless and Model D 2 Wireless, cable or dongle (write-only).
+    /// Model I 2 Wireless, Model D 2 Wireless and Model O 2 Mini Wireless, cable or dongle (write-only).
     ModelI2Wireless,
 }
 
@@ -222,6 +222,15 @@ pub static MODELS: &[Model] = &[
         vid: 0x093A,
         pid_wired: 0x824A,
         pid_dongle: Some(0x824D),
+        protocol: Protocol::ModelI2Wireless,
+        caps: MODEL_I2_CAPS,
+    },
+    // Assumed to match the Model D 2 Wireless: same vendor ID and product ID pattern (issue #6).
+    Model {
+        name: "Model O2 Mini Wireless",
+        vid: 0x093A,
+        pid_wired: 0x826A,
+        pid_dongle: Some(0x826D),
         protocol: Protocol::ModelI2Wireless,
         caps: MODEL_I2_CAPS,
     },
@@ -1939,6 +1948,17 @@ mod tests {
         let m = MODELS.iter().find(|m| m.vid == 0x093A && m.pid_wired == 0x824A).expect("093A:824A should be supported");
         assert_eq!(m.name, "Model D2 Wireless");
         assert_eq!(m.pid_dongle, Some(0x824D));
+        assert_eq!(m.protocol, Protocol::ModelI2Wireless);
+        assert!(!m.caps.readback);
+        assert_eq!((m.caps.profiles, m.caps.max_stages, m.caps.dpi_max), (3, 6, 26000));
+    }
+
+    /// USB IDs from a Model O 2 Mini Wireless owner (issue #6).
+    #[test]
+    fn model_o2_mini_wireless_is_known() {
+        let m = MODELS.iter().find(|m| m.vid == 0x093A && m.pid_wired == 0x826A).expect("093A:826A should be supported");
+        assert_eq!(m.name, "Model O2 Mini Wireless");
+        assert_eq!(m.pid_dongle, Some(0x826D));
         assert_eq!(m.protocol, Protocol::ModelI2Wireless);
         assert!(!m.caps.readback);
         assert_eq!((m.caps.profiles, m.caps.max_stages, m.caps.dpi_max), (3, 6, 26000));

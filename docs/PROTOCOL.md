@@ -138,7 +138,8 @@ Usage page `0xFF00`, usage 1. 64-byte feature reports, ID 3, write-only. From Gl
 `P` is the profile (1-3). Frames are sent 150 ms apart.
 
 The Model D 2 Wireless (`093A:824A` cable, `093A:824D` dongle) takes the same commands. An owner
-confirmed it on Linux over both connections (#4).
+confirmed it on Linux over both connections (#4). The Model O 2 Mini Wireless (`093A:826A` cable, `093A:826D` dongle)
+is sent them too, assumed from its matching USB IDs and not confirmed on hardware (#6).
 
 | Command | Cable | Dongle |
 |---|---|---|
